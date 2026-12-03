@@ -1,0 +1,13 @@
+[
+  {
+    "crate": "accept_fixture",
+    "cargo": "rust/accept/Cargo.toml",
+    "entry": "accepts"
+  },
+  {
+    "crate": "reverse_fixture",
+    "root": "rust/bytes.rs",
+    "entry": "wire::reverse",
+    "returns": "bytes"
+  }
+]
