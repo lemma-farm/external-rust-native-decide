@@ -43,8 +43,9 @@ structure TypedRegistration (α : Type u) (ω : Type) {β : Type v} (spec : α �
 def TypedRegistration.spec {α : Type u} {ω : Type} {β : Type v} {spec : α → β}
     (_ : TypedRegistration α ω spec) : α → β := spec
 
-/-- Used by the generated native implementation. A protocol or execution failure terminates
-evaluation. In Boolean mode the validated result consists of exactly one Boolean byte. -/
+/-- Used by the generated native implementation. The FFI terminates evaluation on any execution or
+protocol failure. In Boolean mode it validates the child's exit status and requires exactly
+one byte equal to 0 or 1 before returning to Lean. -/
 @[extern "lean_external_rust_via_aeneas"]
 opaque run (wasm digest : @& String) (input : @& ByteArray) (bytesMode : Bool) : ByteArray
 

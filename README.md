@@ -68,6 +68,8 @@ Use 64-bit Linux with Landlock and seccomp, libseccomp, a C compiler, and Node w
 
 The same Charon invocation emits the LLBC and Wasm artifact. The native runner checks the Wasm digest before executing the buffer in a fresh sandboxed process. The guest has an empty import table and bounded resources. A trap, timeout, invalid result, or digest mismatch terminates native evaluation.
 
-The generated registration supplies the trusted pairing between the Lean model and the Wasm artifact. Proofs using `native_decide` rely on Lean's native evaluation axiom and the correctness of Aeneas, the compilers, the codec, and the Wasm execution stack.
+The digest identifies the executed Wasm bytes. Agreement with the Lean model relies on Charon, Aeneas, the compilers, the generated guest entry wrapper, and the byte codecs. The Lake build generates the pairing from one crate. A hand-written `Registration` supplied with `:=` asserts that pairing directly.
+
+A proof by `native_decide` also trusts Lean’s native evaluation axiom and the implementation selected by `implemented_by`. The trusted host includes the build scripts, FFI library, launcher, Node/V8 runner, and sandbox implementation. The FFI checks the child’s exit status and validates the returned bytes before Lean consumes the result. [Native components](native/README.md)
 
 See the [native file guide](native/README.md) for the build and runtime components.
