@@ -3,6 +3,7 @@
 A Lean definition can use the Aeneas model of a Rust function for kernel reduction and run the paired WebAssembly artifact during native evaluation. Lake builds both artifacts from one staged Rust crate and records their SHA-256 digests.
 
 The [examples package](examples/) shows the complete setup for a Boolean check and a byte-array transformation.
+The [Matei Euler example](examples/matei/) checks the published release cover with the production Rust checker.
 
 ## Set up the Lake dependency
 
@@ -14,7 +15,7 @@ open Lake DSL
 
 package example
 
-require externalRustViaAeneas from "../ExternalRustViaAeneas"
+require externalRustViaAeneas from "../external-rust-native-decide"
 
 lean_lib RustModels where
   srcDir := ".lake/build/external-rust"

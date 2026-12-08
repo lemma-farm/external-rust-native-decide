@@ -16,3 +16,6 @@ lake build
 
 Lake builds the Rust and Lean artifacts under `.lake/build/external-rust` and
 checks the examples.
+
+The [Matei Euler example](matei/) uses the production Rust checker on the
+published Euler release cover.
