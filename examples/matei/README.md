@@ -25,3 +25,16 @@ bash examples/matei/check.sh /path/to/NonUniqueEuler /path/to/GramCert \
 The receipt's predicate is `EulerWasmRelease.check releaseCover = true`.
 The [Euler cover proof](https://github.com/lemma-farm/NonUniqueEuler/blob/cae4f51c2493607633a968ff924a9ca5a60635bf/lean/replay/aeneas/reconstruct/wasm_reflection/lake_release/ReleaseCover.lean)
 calls the Rust checker through the library's WebAssembly runner.
+
+## Full numerical certificate
+
+With the trajectory archive installed as in the release setup, run the following
+in Euler's `lean/replay/aeneas/reconstruct/wasm_reflection/lake_release` directory:
+
+```sh
+lake -R -Kbackend=aeneas build releaseCertificate
+```
+
+Lean combines the cover, grid and 269 cell verdicts to prove
+`releaseValidLayoutsNonempty : EulerCertificate.validLayouts.Nonempty`.
+[Certificate proof](https://github.com/lemma-farm/NonUniqueEuler/blob/cae4f51c2493607633a968ff924a9ca5a60635bf/lean/replay/aeneas/reconstruct/wasm_reflection/lake_release/ReleaseCertificate.lean)
