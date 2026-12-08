@@ -65,8 +65,8 @@ function stage(source, root, destination) {
       requireThat(!bytes.includes(abi), `Reserved syntax in Rust source: ${relative}`);
       fs.mkdirSync(path.dirname(output), { recursive: true });
       fs.writeFileSync(output, bytes, { flag: 'wx' });
+      inputs[relative] = crypto.createHash('sha256').update(bytes).digest('hex');
     } finally { fs.closeSync(fd); }
-    inputs[relative] = hash(output);
   }
   return { root: path.join(destination, path.relative(root, source)), inputs };
 }

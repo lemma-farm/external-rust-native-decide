@@ -2,6 +2,8 @@
 
 A Lean definition can use the Aeneas model of a Rust function for kernel reduction and run the paired WebAssembly artifact during native evaluation. Lake builds both artifacts from one staged Rust crate and records their SHA-256 digests.
 
+The [examples package](examples/) shows the complete setup for a Boolean check and a byte-array transformation.
+
 ## Set up the Lake dependency
 
 Use Lean 4.35.0 and add the package to your `lakefile.lean`. The library's pinned Aeneas Lean backend can also be supplied as a direct workspace dependency named `aeneas`.
@@ -62,6 +64,8 @@ Use 64-bit Linux with Landlock and seccomp, libseccomp, a C compiler, and Node w
 - `CHARON` is the Charon executable at revision `a58d159210b3a36fedeaba4437bda896a8b12f0d`, with `charon-driver` beside it.
 - `AENEAS` is the Aeneas executable at revision `c2d234386474622b6aeda5add0e95ff995f49210`.
 
-The same Charon invocation emits the LLBC and Wasm artifact. The native runner hashes the Wasm buffer before executing it in a fresh sandboxed process. The guest has an empty import table and bounded resources. A trap, timeout, invalid result, or digest mismatch terminates native evaluation. Keep the toolchain, generated registration, runner, and Lean code under the same trust as other proof dependencies. `native_decide` relies on Lean's native evaluation axiom and the correctness of Aeneas, the compilers, the codec, and the Wasm execution stack.
+## Trust boundary
 
-The previous research scripts have their own legacy build path. This package owns the Lake facet, command, extraction adapter, and runner used by ordinary downstream Lake builds.
+The same Charon invocation emits the LLBC and Wasm artifact. The native runner checks the Wasm digest before executing the buffer in a fresh sandboxed process. The guest has an empty import table and bounded resources. A trap, timeout, invalid result, or digest mismatch terminates native evaluation.
+
+The generated registration supplies the trusted pairing between the Lean model and the Wasm artifact. Proofs using `native_decide` rely on Lean's native evaluation axiom and the correctness of Aeneas, the compilers, the codec, and the Wasm execution stack.

@@ -1,0 +1,13 @@
+[
+  {
+    "crate": "byte_check",
+    "root": "rust/byte_check.rs",
+    "entry": "is_single_byte"
+  },
+  {
+    "crate": "byte_reverse",
+    "root": "rust/byte_reverse.rs",
+    "entry": "reverse",
+    "returns": "bytes"
+  }
+]

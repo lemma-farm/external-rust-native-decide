@@ -57,32 +57,24 @@ private def runBytes (reg : Registration ByteArray) (input : ByteArray) : ByteAr
 declare_syntax_cat externalRustResultMode
 syntax "returning " &"bytes" : externalRustResultMode
 
-/-- Declare a logical checker with a native implementation from a build registration.
-The optional `returning bytes` clause selects a byte-array result in place of a Boolean. -/
+/-- Bind a generated registration, or a proved codec adapter with `typed`.
+The default wire result is a Boolean. Use `returning bytes` for a Rust byte vector. -/
 syntax (name := externalRustViaAeneas) (docComment)?
-  "external_rust_via_aeneas " ident " := " ident (externalRustResultMode)? : command
-
-/-- Declare a typed function with a proved codec adapter. The optional `returning bytes`
-clause selects a byte-array wire result in place of a Boolean wire result. -/
-syntax (name := externalRustViaAeneasTyped) (docComment)?
-  "external_rust_via_aeneas " ident " := " ident ppSpace &"typed" (externalRustResultMode)? : command
+  "external_rust_via_aeneas " ident " := " ident (ppSpace &"typed")? (externalRustResultMode)? : command
 
 macro_rules
-  | `($[$doc:docComment]? external_rust_via_aeneas $name := $registration typed $[$mode]?) => do
+  | `($[$doc:docComment]? external_rust_via_aeneas $name := $reg $[typed%$typed]? $[$mode]?) => do
     let invoke ← if mode.isSome then `(runBytes) else `(runBool)
-    withFreshMacroScope do
-      `(private def impl input :=
-          TypedRegistration.decode $registration
-            ($invoke (TypedRegistration.wire $registration)
-              (TypedRegistration.encode $registration input))
-        $[$doc:docComment]?
-        @[implemented_by impl] def $name := TypedRegistration.spec $registration)
-  | `($[$doc:docComment]? external_rust_via_aeneas $name := $registration $[$mode]?) => do
-    let invoke ← if mode.isSome then `(runBytes) else `(runBool)
-    withFreshMacroScope do
-      `(private def impl := $invoke $registration
-        $[$doc:docComment]?
-        @[implemented_by impl] def $name := Registration.model $registration)
+    let (model, impl) ← if typed.isSome then do
+      let model ← `(TypedRegistration.spec $reg)
+      let impl ← `(fun input => TypedRegistration.decode $reg
+        ($invoke (TypedRegistration.wire $reg) (TypedRegistration.encode $reg input)))
+      pure (model, impl)
+    else
+      pure (← `(Registration.model $reg), ← `($invoke $reg))
+    `(private def impl := $impl
+      $[$doc:docComment]?
+      @[implemented_by impl] def $name := $model)
 
 /-- Use the registration exported by the Lake-built Rust crate and entry point. -/
 syntax (name := externalRustFromRust) (docComment)?

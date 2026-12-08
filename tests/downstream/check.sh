@@ -27,6 +27,7 @@ fi
 lake build > initial.log 2>&1 || { cat initial.log; exit 1; }
 rg -F 'acceptsPalindrome._native.native_decide.' initial.log || { cat initial.log; exit 1; }
 rg -F 'reversesBytes._native.native_decide.' initial.log || { cat initial.log; exit 1; }
+rg -F 'reversesTyped._native.native_decide.' initial.log || { cat initial.log; exit 1; }
 [[ -s .lake/build/external-rust/RustModels/accept_fixture/checker.wasm ]]
 [[ -s .lake/build/external-rust/RustModels/reverse_fixture/checker.wasm ]]
 lake --no-build build

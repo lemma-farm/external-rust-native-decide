@@ -16,27 +16,34 @@ run_cmd
       "https://github.com/AeneasVerif/aeneas.git" @ "c2d234386474622b6aeda5add0e95ff995f49210" / "backends/lean"))
 
 private def invalidateIfMissing (artifact dir : FilePath) (files : Array String) : IO Unit := do
-  let trace := FilePath.mk (artifact.toString ++ ".trace")
+  let trace := artifact.addExtension "trace"
   if (← trace.pathExists) && (← files.anyM (fun (file : String) => return !(← (dir / file).pathExists))) then
-    IO.FS.removeFile trace
+    removeFileIfExists trace
+
+private def buildWithInputTrace (out : FilePath) (build : JobM PUnit) : JobM Unit := do
+  -- The runner and FFI embed paths whose contents can change without changing the artifact bytes.
+  let inputs ← getTrace
+  buildFileUnlessUpToDate' out build
+  addTrace inputs
 
 target externalRustBuildSupport pkg : FilePath := do
   let dir := pkg.binDir / "external-rust-build"
   let entryScript := dir / "build.cjs"
   let source := pkg.dir / "native"
-  let inputs ← (#["build.cjs", "abi.rs", "compiler-sandbox.c"]).mapM fun (file : String) =>
-    inputBinFile (source / file)
+  let bundled := #["abi.rs", "compiler-sandbox"]
+  let inputs ← #["build.cjs", "abi.rs", "compiler-sandbox.c"].mapM (fun (file : String) =>
+    inputBinFile (source / file))
   (Job.mixArray inputs).mapM fun _ => do
     addPlatformTrace
-    invalidateIfMissing entryScript dir #["abi.rs", "compiler-sandbox"]
+    invalidateIfMissing entryScript dir bundled
     buildFileUnlessUpToDate' entryScript do
       IO.FS.createDirAll dir
       proc { cmd := "cc", args := #["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
         (source / "compiler-sandbox.c").toString, "-l:libseccomp.so.2", "-o",
         (dir / "compiler-sandbox").toString] }
-      IO.FS.writeBinFile (dir / "abi.rs") (← IO.FS.readBinFile (source / "abi.rs"))
-      IO.FS.writeBinFile entryScript (← IO.FS.readBinFile (source / "build.cjs"))
-    for file in #["abi.rs", "compiler-sandbox"] do
+      copyFile (source / "abi.rs") (dir / "abi.rs")
+      copyFile (source / "build.cjs") entryScript
+    for file in bundled do
       addTrace (← computeTrace (dir / file))
     return entryScript
 
@@ -58,20 +65,18 @@ target externalRustRunner pkg : FilePath := do
     (nodePrefix.getD "." / "include" / "node")
   let nodeInput ← inputBinFile node
   let headersInput ← inputDir headers false (fun file => file.extension == some "h")
-  let inputs ← (#["build_runner.sh", "launch.c", "resource_profile.h", "run.cjs", "sandbox.c"]).mapM
-    fun (file : String) => inputBinFile (source / file)
+  let inputs ← #["build_runner.sh", "launch.c", "resource_profile.h", "run.cjs", "sandbox.c"].mapM
+    (fun (file : String) => inputBinFile (source / file))
   ((Job.mixArray inputs).mix nodeInput |>.mix headersInput).mapM fun _ => do
     addPlatformTrace
     addPureTrace (profile, node.toString, headers.toString) "external Rust runner configuration"
     let bundled : Array String := #["launch", "node_path", "resource_profile", "run.cjs", "sandbox.node"]
     invalidateIfMissing runner dir bundled
-    let runnerInputs ← getTrace
-    buildFileUnlessUpToDate' runner do
+    buildWithInputTrace runner do
       proc {
         cmd := "bash"
         args := #[(source / "build_runner.sh").toString, dir.toString, profile]
         env := #[("EXTERNAL_RUST_NODE", some node.toString), ("NODE_INCLUDE_DIR", some headers.toString)] }
-    addTrace runnerInputs
     for file in bundled do
       addTrace (← computeTrace (dir / file))
     return runner
@@ -79,37 +84,34 @@ target externalRustRunner pkg : FilePath := do
 target externalRustObject pkg : FilePath := do
   let source ← inputBinFile (pkg.dir / "native" / "ffi.c")
   let header ← inputBinFile (pkg.dir / "native" / "resource_profile.h")
-  let runner ← (externalRustRunner.fetch)
+  let runner ← externalRustRunner.fetch
   let lean ← getLeanInstall
   let profile := resourceProfile
-  let out := pkg.buildDir / "external-rust" / "ffi.o"
-  ((runner.mix header).mix source).mapM fun _ => do
+  let dir := pkg.buildDir / "external-rust"
+  let out := dir / "ffi.o"
+  let inputs := runner.zipWith (sync := true) (fun path _ => path) header
+  (inputs.zipWith (sync := true) Prod.mk source).mapM fun (runnerPath, sourcePath) => do
     addLeanTrace
     addPlatformTrace
     addPureTrace profile "external Rust FFI configuration"
-    let ffiInputs ← getTrace
-    buildFileUnlessUpToDate' out do
-      IO.FS.createDirAll (pkg.buildDir / "external-rust")
-      let runnerPath := (pkg.buildDir / "external-rust-runner" / "run.sh").toString
-      let escaped := (runnerPath.replace "\\" "\\\\").replace "\"" "\\\""
+    buildWithInputTrace out do
+      IO.FS.createDirAll dir
+      let escaped := (runnerPath.toString.replace "\\" "\\\\").replace "\"" "\\\""
       if escaped.contains '\n' || escaped.contains '\r' then
         error "ExternalRustViaAeneas requires a runner path without newlines"
       proc { cmd := "cc", args := #["-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
         "-I" ++ lean.includeDir.toString, "-DAENEAS_WASM_LARGE=" ++ (if profile == "large" then "1" else "0"),
-        s!"-DAENEAS_WASM_RUNNER=\"{escaped}\"", "-c", (pkg.dir / "native" / "ffi.c").toString,
+        s!"-DAENEAS_WASM_RUNNER=\"{escaped}\"", "-c", sourcePath.toString,
         "-o", out.toString] }
-    addTrace ffiInputs
     return out
 
 target externalRustFFI pkg : Dynlib := do
   let obj ← externalRustObject.fetch
   let out := pkg.leanLibDir / "ffi.so"
   obj.mapM fun obj => do
-    let ffiInputs ← getTrace
-    buildFileUnlessUpToDate' out do
+    buildWithInputTrace out do
       IO.FS.createDirAll pkg.leanLibDir
       proc { cmd := "cc", args := #["-shared", obj.toString, "-o", out.toString] }
-    addTrace ffiInputs
     return {path := out, name := "ffi"}
 
 @[default_target]
@@ -221,11 +223,12 @@ private def cargoInput (manifest : FilePath) (function : RustFunction) :
   let text ← IO.FS.readFile manifest
   let .ok table ← (Toml.loadToml (Lean.Parser.mkInputContext text manifest.toString)).toBaseIO
     | error s!"Invalid Cargo manifest {manifest}"
-  for (key, _) in table.items do
-    unless #[`package, `lib, `features, `dependencies,
-        Lean.Name.mkSimple "dev-dependencies", Lean.Name.mkSimple "build-dependencies"].contains key do
+  let dependencyTables := #[`dependencies, Lean.Name.mkSimple "dev-dependencies",
+    Lean.Name.mkSimple "build-dependencies"]
+  for key in table.keys do
+    unless (#[`package, `lib, `features] ++ dependencyTables).contains key do
       error s!"Unsupported Cargo manifest section {key} in {manifest}"
-  for field in [`dependencies, Lean.Name.mkSimple "dev-dependencies", Lean.Name.mkSimple "build-dependencies"] do
+  for field in dependencyTables do
     unless (← cargoTable table field).isEmpty do
       error s!"Cargo dependencies are unsupported in {manifest}"
   let packageTable ← cargoTable table `package
