@@ -69,3 +69,17 @@ Use 64-bit Linux with Landlock and seccomp, libseccomp, a C compiler, and Node w
 The same Charon invocation emits the LLBC and Wasm artifact. The native runner checks the Wasm digest before executing the buffer in a fresh sandboxed process. The guest has an empty import table and bounded resources. A trap, timeout, invalid result, or digest mismatch terminates native evaluation.
 
 The generated registration supplies the trusted pairing between the Lean model and the Wasm artifact. Proofs using `native_decide` rely on Lean's native evaluation axiom and the correctness of Aeneas, the compilers, the codec, and the Wasm execution stack.
+
+## Native files
+
+| File | Role |
+| --- | --- |
+| `native/build.cjs` | Stages Rust sources, checks toolchain versions, runs extraction and compilation, and writes the artifacts and their registration. |
+| `native/abi.rs` | Provides the guest ABI template for passing input bytes to Wasm and returning the result. The builder adds it to the staged crate. |
+| `native/compiler-sandbox.c` | Applies Landlock, seccomp, and execution limits to Rust preflight, Charon, and Aeneas. |
+| `native/build_runner.sh` | Builds the launcher and Node addon, bundles the runner, and records the selected Node executable and resource profile for deployment. |
+| `native/ffi.c` | Bridges Lean native evaluation to the runner subprocess. It bounds byte transfers and requires a successful exit and a valid response. |
+| `native/launch.c` | Starts Node with an empty environment and closes inherited descriptors above stderr so the sandbox can identify Node's private descriptors. |
+| `native/run.cjs` | Verifies the Wasm digest, activates isolation before compiling the module, rejects imports, and validates the guest ABI and result. |
+| `native/sandbox.c` | Provides the Node addon that sets resource limits, applies seccomp to every runtime thread, and writes the result. |
+| `native/resource_profile.h` | Shares the default and large profile limits between the Lean FFI and the Node addon. |
