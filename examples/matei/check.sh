@@ -13,7 +13,7 @@ inputs=$(realpath -- "$3")
 : "${RUST_TOOLCHAIN_DIR:?Set RUST_TOOLCHAIN_DIR to the pinned Rust sysroot}"
 
 cd -- "$euler/lean/replay/aeneas/reconstruct/wasm_reflection/lake_release"
-lake -R -Kbackend=aeneas "-Kgramcert=$gramcert" "-Kheaders=$inputs" \
-    "-KrustToolchain=$RUST_TOOLCHAIN_DIR" "-Ksysroot=${RUST_WASM_SYSROOT:-$RUST_TOOLCHAIN_DIR}" \
-    build releaseCover
-lake -R -Kbackend=aeneas env lean "--root=$(dirname -- "$example")" "$example"
+config=(-Kbackend=aeneas "-Kgramcert=$gramcert" "-Kheaders=$inputs"
+    "-KrustToolchain=$RUST_TOOLCHAIN_DIR" "-Ksysroot=${RUST_WASM_SYSROOT:-$RUST_TOOLCHAIN_DIR}")
+lake -R "${config[@]}" build releaseCover
+lake "${config[@]}" env lean "--root=$(dirname -- "$example")" "$example"
