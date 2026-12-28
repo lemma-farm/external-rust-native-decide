@@ -7,8 +7,11 @@ const { spawnSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
 
 const rustPin = '923c95cdf5ba65cea505aa2ea829f578e1506ed8';
-const charonPin = 'a58d159210b3a36fedeaba4437bda896a8b12f0d';
-const aeneasPin = 'c2d234386474622b6aeda5add0e95ff995f49210';
+const charonPin = '9e193f0317dacc822cc864c1798b117c70dcf7df';
+const aeneasPin = '2e3d4488280bb8a95411db81019a7854a784861f';
+// The published x86_64 Linux executable reports the release tag instead of the full commit.
+const aeneasRelease = 'aeneas nightly-2026.11.23-2e3d448';
+const aeneasReleaseSha256 = '3ac7be3453c280543aa764c50c7fc987df63f915e8275fce99f996ae04127ab7';
 const target = 'wasm64-unknown-unknown';
 const abi = '__external_rust_abi';
 const ident = '[A-Za-z_][A-Za-z0-9_]*';
@@ -202,7 +205,9 @@ function build(source, output, options) {
       [rustc, '-Vv', rustPin], [charon, 'version', charonPin], [aeneas, '-version', aeneasPin],
     ]) {
       const version = run(binary, [arg], { env, encoding: 'utf8', timeout: 20000 });
-      requireThat(version.includes(pin), `Unexpected version from ${binary}: ${version.trim()}`);
+      const officialRelease = binary === aeneas && version.trim() === aeneasRelease &&
+        hash(binary) === aeneasReleaseSha256;
+      requireThat(officialRelease || version.includes(pin), `Unexpected version from ${binary}: ${version.trim()}`);
     }
     const sandbox = (argv, stderr = 'inherit') => run(path.join(__dirname, 'compiler-sandbox'),
       [options['timeout-seconds'], staged, sysroot, toolchain, charon, driver, aeneas, ...argv],

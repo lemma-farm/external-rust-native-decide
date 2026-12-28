@@ -7,7 +7,7 @@ The [Matei Euler example](examples/matei/) checks the published release cover wi
 
 ## Set up the Lake dependency
 
-Use Lean 4.35.0 and add the package to your `lakefile.lean`. The library's pinned Aeneas Lean backend can also be supplied as a direct workspace dependency named `aeneas`.
+Use Lean 4.36.0 and add the package to your `lakefile.lean`. The library's pinned Aeneas Lean backend can also be supplied as a direct workspace dependency named `aeneas`.
 
 ```lean
 import Lake
@@ -62,8 +62,22 @@ Use 64-bit Linux with Landlock and seccomp, libseccomp, a C compiler, and Node w
 
 - `RUST_TOOLCHAIN_DIR` is the Rust sysroot containing `bin/rustc`.
 - `RUST_WASM_SYSROOT` optionally selects a separate sysroot with the matching wasm64 libraries.
-- `CHARON` is the Charon executable at revision `a58d159210b3a36fedeaba4437bda896a8b12f0d`, with `charon-driver` beside it.
-- `AENEAS` is the Aeneas executable at revision `c2d234386474622b6aeda5add0e95ff995f49210`.
+- `CHARON` is the Charon executable at revision `9e193f0317dacc822cc864c1798b117c70dcf7df`, with `charon-driver` beside it.
+- `AENEAS` is the Aeneas executable at revision `2e3d4488280bb8a95411db81019a7854a784861f`.
+
+The [2026-11-23 Linux x86_64 release](https://github.com/AeneasVerif/aeneas/releases/tag/nightly-2026.11.23-2e3d448) contains all three executables. The release identifies Aeneas by tag, so the builder also checks the executable's SHA-256 digest. Source builds must report the full commit hash. Set `AENEAS_VERSION` to that hash when building from the pinned checkout.
+
+To build the Wasm standard library, use a fresh scratch directory with the pinned nightly and its `rust-src` component. Set `RUST_WASM_SYSROOT` to an empty directory for the resulting libraries.
+
+```bash
+cargo +nightly-2026-09-17 init --lib --name wasm_sysroot .
+cargo +nightly-2026-09-17 build --release --target wasm64-unknown-unknown -Zbuild-std=std,panic_abort
+lib="${RUST_WASM_SYSROOT:?}/lib/rustlib/wasm64-unknown-unknown/lib"
+mkdir -p "$lib"
+cp target/wasm64-unknown-unknown/release/build/*/*/out/*.{rlib,rmeta} "$lib/"
+```
+
+From the repository root, run `bash tests/downstream/check.sh` to test both result types, dependency invalidation and rejection of a modified Wasm file.
 
 ## Trust boundary
 

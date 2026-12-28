@@ -13,7 +13,7 @@ run_cmd
   unless runtimeOnly == some "true" do
     let aeneas := Lean.mkIdent `aeneas
     Lean.Elab.Command.elabCommand (← `(require $aeneas:ident from git
-      "https://github.com/AeneasVerif/aeneas.git" @ "c2d234386474622b6aeda5add0e95ff995f49210" / "backends/lean"))
+      "https://github.com/AeneasVerif/aeneas.git" @ "2e3d4488280bb8a95411db81019a7854a784861f" / "backends/lean"))
 
 private def invalidateIfMissing (artifact dir : FilePath) (files : Array String) : IO Unit := do
   let trace := artifact.addExtension "trace"
