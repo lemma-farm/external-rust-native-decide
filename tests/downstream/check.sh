@@ -32,6 +32,27 @@ rg -F 'reversesTyped._native.native_decide.' initial.log || { cat initial.log; e
 [[ -s .lake/build/external-rust/RustModels/reverse_fixture/checker.wasm ]]
 lake --no-build build
 
+# Exercise unstructured binary data at an odd length. Compare the raw output too,
+# so a shared decoding error on the two sides of the Lean equality cannot pass.
+node <<'JS'
+const fs = require('node:fs');
+const bytes = require('node:crypto').randomBytes(1024 * 1024 + 17);
+fs.writeFileSync('random.bin', bytes);
+fs.writeFileSync('expected.bin', bytes.reverse());
+JS
+cat > Random.lean <<LEAN
+import Smoke
+import ExternalRustInput
+
+def sampleBytes := include_bytes "random.bin" sha256 "$(sha256sum random.bin | cut -d' ' -f1)"
+def expectedBytes := include_bytes "expected.bin" sha256 "$(sha256sum expected.bin | cut -d' ' -f1)"
+example : reverseBytes sampleBytes = expectedBytes := by native_decide
+#eval IO.FS.writeBinFile "actual.bin" (reverseBytes sampleBytes)
+LEAN
+lake build @externalRustViaAeneas/ExternalRustInput
+lake env lean Random.lean
+cmp expected.bin actual.bin
+
 # Invalidate the original theorem by changing a transitive Rust input.
 cp rust/accept/src/verdict.rs verdict.rs.orig
 sed -i 's/input\[0\] == input\[2\]/input[0] != input[2]/' rust/accept/src/verdict.rs

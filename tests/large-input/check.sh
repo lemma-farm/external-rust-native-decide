@@ -21,9 +21,11 @@ const crypto = require('node:crypto');
 const mib = Number(process.argv[2]);
 if (!Number.isInteger(mib) || mib < 1 || mib > 256)
     throw new Error('Expected 1 to 256 MiB per block');
-fs.appendFileSync('scan.rs', `\nconst BLOCK: usize = ${mib * 1024 * 1024};\n`);
+const size = mib * 1024 * 1024;
+fs.appendFileSync('scan.rs', `\nconst BLOCK: usize = ${size};\n`);
+fs.appendFileSync('Checker.lean', `\ndef blockSize : Nat := ${size}\n`);
 for (const [name, period] of [['Left', 256], ['Right', 128]]) {
-    const bytes = Buffer.alloc(mib * 1024 * 1024);
+    const bytes = Buffer.alloc(size);
     for (let i = 0; i < bytes.length; i++) bytes[i] = i % period;
     const hash = crypto.createHash('sha256').update(bytes).digest('hex');
     const id = name.toLowerCase();
@@ -60,15 +62,7 @@ fi
 # Only move files in this disposable workspace, never modify a user's build cache.
 mkdir retired
 mv left.bin right.bin "$lib"/{LeftData,RightData}.{olean.private,ir} .lake/build/ir/*Data.c retired/
-cat > Final.lean <<'LEAN'
-module
-import Joined
-example : ∃ a b, scanBytes a = true ∧ scanBytes (a ++ b) = true := joined
-#print axioms joined
-LEAN
-lake env lean Final.lean > final.log || { cat final.log; exit 1; }
-grep -F 'leafAccepted._native.native_decide.' final.log
-grep -F 'joinAccepted._native.native_decide.' final.log
+lake env lean Final.lean
 
 mv retired/*.c .lake/build/ir/
 mv retired/*.{olean.private,ir} "$lib/"

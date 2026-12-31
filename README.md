@@ -81,16 +81,16 @@ lean_lib Block where
   needs := #[`@/payload]
 ```
 
-In the modules that evaluate the checker, use `import all Block` and refer to the **same constant** in both proofs. After the last use, hide that witness with an existential and export a small theorem. Higher levels should use `module` and ordinary proof imports. Chaining `import all` through proof modules can bring earlier data back into scope. See the [leaf](tests/large-input/Leaf.lean), [join](tests/large-input/Joined.lean) and [Lake configuration](tests/large-input/lakefile.lean).
+In the modules that evaluate the checker, use `import all Block` and refer to the **same constant** in both proofs. When joining `a ++ b`, fix the block lengths in the statement as in the [join example](tests/large-input/Joined.lean), or encode and validate a length prefix so the split is unambiguous. After the last use, hide that witness with an existential and export a small theorem. Higher levels should use `module` and ordinary proof imports. Chaining `import all` through proof modules can bring earlier data back into scope. See the [leaf](tests/large-input/Leaf.lean) and [Lake configuration](tests/large-input/lakefile.lean).
 
-The default profile accepts up to 128 MiB of input per call. The `large` profile accepts **512 MiB total**, including framing and all concatenated blocks. Both cap byte output at 128 MiB. Select the large profile in the client with
+The default profile allows 128 MiB of input in 512 MiB of Wasm linear memory. The `large` profile allows **512 MiB of input in 1 GiB of linear memory**. A full input leaves at most 512 MiB for the stack, static data, allocator overhead, working storage and output combined. Count framing and all concatenated blocks toward the input limit. Both profiles cap byte output at 128 MiB. Select the large profile in the client with
 
 ```lean
 require externalRustViaAeneas from "../external-rust-native-decide" with
   NameMap.empty.insert `resourceProfile "large"
 ```
 
-The runner still needs the entire input and working storage in Wasm memory. Budget disk for the source, private `.olean`, `.ir` and generated C. The public declaration hides the literal body. Keep build artifacts together from one successful build, use trusted build and input directories, and check job exit status. An ordinary downstream import can work without the payload after the last consumer finishes. Lake may still need the sources to check freshness or rebuild. Keep a reproducible copy for replay.
+Budget disk for the source, private `.olean`, `.ir` and generated C. The public declaration hides the literal body. Keep build artifacts together from one successful build, use trusted build and input directories, and check job exit status. An ordinary downstream import can work without the payload after the last consumer finishes. Lake may still need the sources to check freshness or rebuild. Keep a reproducible copy for replay.
 
 Lake generates Lean modules for registrations. The standalone builder retains its legacy output unless passed `--lean-modules`.
 
@@ -115,7 +115,7 @@ mkdir -p "$lib"
 cp target/wasm64-unknown-unknown/release/build/*/*/out/*.{rlib,rmeta} "$lib/"
 ```
 
-From the repository root, run `bash tests/downstream/check.sh` to test both result types, dependency invalidation and rejection of a modified Wasm file.
+From the repository root, run `bash tests/downstream/check.sh` to test both result types, an independent byte-for-byte comparison on fresh random data, dependency invalidation and rejection of a modified Wasm file.
 
 Run `bash tests/runner/check.sh` to check both profiles and the sealed input transport. Run `bash tests/large-input/check.sh` for an end-to-end Rust scan, join, downstream import and stale input checks. Its optional argument is MiB **per block**. Use `256` for a 512 MiB join and a one-byte-over-limit negative test. Allow several GiB of scratch space for that run.
 
@@ -128,3 +128,11 @@ The digest identifies the executed Wasm bytes. Agreement with the Lean model rel
 A proof by `native_decide` also trusts Lean’s native evaluation axiom and the implementation selected by `implemented_by`. The trusted host includes the build scripts, FFI library, launcher, Node/V8 runner, and sandbox implementation. The FFI seals the input against writes and size changes before launching the runner. It checks the child’s exit status and validates the returned bytes before Lean consumes the result. [Native components](native/README.md)
 
 See the [native file guide](native/README.md) for the build and runtime components.
+
+### Comparing proofs
+
+Lean 4.36 introduces one axiom per successful `native_decide` proof. A join retains the axioms from every proof it uses. A comparator restricted to the standard Lean axioms should reject the resulting theorem. For that policy, compare a separate theorem that takes the checked claims as hypotheses.
+
+For a comparator that permits native evaluation, pin the toolchain and use a trusted reference build to record the full names and types of the approved native axioms before retiring private data. Bind that list to the reviewed checker, inputs and definitions. Compare the candidate's transitive dependencies against those approved declarations and the standard axioms. Reject unknown names or changed types. Never authorize an axiom by a name pattern such as `_native.native_decide`, or derive the allowlist from the candidate itself.
+
+The [final import test](tests/large-input/Final.lean) uses `Lean.collectAxioms` to check the exact dependency names for this fixed fixture. This catches changes to the axiom set. An independent comparator also needs to check the declarations in the trusted reference environment.
