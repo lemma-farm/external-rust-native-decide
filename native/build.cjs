@@ -142,13 +142,15 @@ function normalizeLlbc(file, staged) {
   fs.writeFileSync(file, source.replaceAll(`"name":{"Local":"${prefix}`, '"name":{"Local":"/source/'));
 }
 
-function registration(crate, entry, root, returns, wasm, digest, leanImport) {
+function registration(crate, entry, root, returns, wasm, digest, leanImport, modules) {
   const codec = '_root_.ExternalRustViaAeneas.Codec';
   const adapter = returns === 'bool' ? '_root_.id _root_.Bool.false' : `${codec}.bytesOfVec _root_.ByteArray.empty`;
   const type = returns === 'bool' ? 'Bool' : 'ByteArray';
-  return `import ${leanImport ?? `${crate}.Funs`}
-import ExternalRustViaAeneas
-import GenericCodec
+  const deps = [leanImport ?? `${crate}.Funs`, 'ExternalRustViaAeneas', 'GenericCodec'];
+  const header = modules
+    ? ['module', ...deps.map(m => `public import ${m}`), '@[expose] public section']
+    : deps.map(m => `import ${m}`);
+  return `${header.join('\n')}
 
 run_cmd unless System.Platform.numBits == 64 do
   throwError "The WASM64 registration requires a 64-bit Lean platform"
@@ -243,18 +245,20 @@ function build(source, output, options) {
 
     const llbc = path.join(cwd, 'checker.llbc');
     normalizeLlbc(llbc, staged);
+    const modules = options['lean-modules'];
     sandbox([aeneas, '-backend', 'lean', '-emit-json', '-namespace', crate, '-abort-on-error',
       ...(options.sequential ? ['-sequential'] : []), '-no-progress-bar', '-dest', '.', '-subdir', crate,
-      '-split-files', '-use-lean-modules', 'false', 'checker.llbc']);
+      '-split-files', '-use-lean-modules', String(modules), 'checker.llbc']);
     const translated = path.join(cwd, crate);
     requireThat(fs.readdirSync(translated).sort().join('/') === 'Funs.lean/Types.lean',
       'Aeneas emitted unexpected modules or external templates');
     for (const module of ['Funs.lean', 'Types.lean']) {
       const lean = fs.readFileSync(path.join(translated, module), 'utf8');
-      requireThat(!/^\s*(?:(?:private|noncomputable|unsafe)\s+)*(?:axiom|opaque)\s|\b(?:sorry|admit|sorryAx)\b/m.test(lean),
+      requireThat(!/^\s*(?:(?:public|private|noncomputable|unsafe)\s+)*(?:axiom|opaque)\s|\b(?:sorry|admit|sorryAx)\b/m.test(lean),
         `Unexpected external declaration or admission in ${module}`);
     }
-    const extractedRoot = new RegExp(`^/-- \\[${crate}::${entry}\\][^\\n]*\\n[ \\t]*Source:[^\\n]*\\n[ \\t]*Visibility: public -/\\n(?:divergent )?def ((?:${ident}\\.)*${ident})\\b`, 'gm');
+    // Aeneas marks the entry wrapping an extracted loop as reducible.
+    const extractedRoot = new RegExp(`^/-- \\[${crate}::${entry}\\]:\\n[ \\t]*Source:[^\\n]*\\n[ \\t]*Visibility: public -/\\n(?:@\\[reducible\\]\\n)?(?:divergent )?def ((?:${ident}\\.)*${ident})\\b`, 'gm');
     const matches = [...fs.readFileSync(path.join(translated, 'Funs.lean'), 'utf8').matchAll(extractedRoot)];
     requireThat(matches.length === 1, `Expected a unique translated definition for ${crate}::${entry}`);
     const leanRoot = `${crate}.${matches[0][1]}`;
@@ -266,16 +270,17 @@ function build(source, output, options) {
       for (const module of ['Funs.lean', 'Types.lean']) {
         const source = fs.readFileSync(path.join(translated, module), 'utf8');
         fs.writeFileSync(path.join(generated, module), source.replaceAll(
-          new RegExp(`^import ${crate}(?=\\.)`, 'gm'), `import ${leanPrefix}.${crate}`));
+          new RegExp(`^((?:public )?import )${crate}(?=\\.)`, 'gm'), `$1${leanPrefix}.${crate}`));
       }
     } else {
       fs.renameSync(translated, generated);
     }
     const leanImport = options['lean-import'] ?? (leanPrefix ? `${leanPrefix}.${crate}.Funs` : undefined);
     fs.writeFileSync(path.join(generated, 'Registration.lean'),
-      registration(crate, entry, leanRoot, returns, path.join(output, 'checker.wasm'), hash(wasm), leanImport));
+      registration(crate, entry, leanRoot, returns, path.join(output, 'checker.wasm'), hash(wasm), leanImport, modules));
     const manifest = {
       rustc: rustPin, charon: charonPin, aeneas: aeneasPin, aeneas_sequential: options.sequential,
+      lean_modules: modules,
       target, target_library_sha256: hashFiles(targetLibs),
       tool_sha256: { rustc: hash(rustc), charon: hash(charon), charon_driver: hash(driver), aeneas: hash(aeneas) },
       rust_flags: [...rustFlags, '--force-warn=unsafe_code'], cfg_features: options['cfg-feature'],
@@ -317,6 +322,7 @@ try {
       'cfg-feature': { type: 'string', multiple: true, default: [] },
       'extract-root': { type: 'string', multiple: true, default: [] },
       'lean-import': { type: 'string' }, 'lean-prefix': { type: 'string' }, sequential: { type: 'boolean', default: false },
+      'lean-modules': { type: 'boolean', default: false },
       'timeout-seconds': { type: 'string', default: '240' },
     },
     allowPositionals: true,
