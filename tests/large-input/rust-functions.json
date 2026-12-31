@@ -1,0 +1,3 @@
+[
+  { "crate": "scan", "root": "scan.rs", "entry": "accepts" }
+]

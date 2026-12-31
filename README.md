@@ -56,6 +56,44 @@ example : accepts ⟨#[1, 0, 1]⟩ = true := by native_decide
 
 Use `import RustModels` for all registrations in the plan. For Lean inputs and outputs other than the wire types, define `ExternalRustViaAeneas.TypedRegistration` with a codec and an agreement proof, then use `external_rust_via_aeneas name := adapter typed`, appending `returning bytes` if required.
 
+## Large inputs
+
+Put each binary block in its own Lean module. For example, for a file containing the three bytes `abc` with no newline, use
+
+```lean
+module
+import all ExternalRustInput
+
+public def block : ByteArray := include_bytes "block.bin" sha256
+  "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+```
+
+`include_bytes` reads a file relative to the Lean source at elaboration time. It checks the same buffer with `sha256sum` and embeds it as a string literal with a pure Lean decoder. Valid UTF-8 uses `String.toUTF8` directly. Other inputs use one character per byte, including NUL. The file and digest play no role in native evaluation or in the theorem. A pin checks reproducibility. It never proves two inputs equal.
+
+Track each file in Lake so that changing only the data invalidates the build. For a module named `Block.lean`, add
+
+```lean
+input_file payload where
+  path := "block.bin"
+  text := false
+
+lean_lib Block where
+  needs := #[`@/payload]
+```
+
+In the modules that evaluate the checker, use `import all Block` and refer to the **same constant** in both proofs. After the last use, hide that witness with an existential and export a small theorem. Higher levels should use `module` and ordinary proof imports. Chaining `import all` through proof modules can bring earlier data back into scope. See the [leaf](tests/large-input/Leaf.lean), [join](tests/large-input/Joined.lean) and [Lake configuration](tests/large-input/lakefile.lean).
+
+The default profile accepts up to 128 MiB of input per call. The `large` profile accepts **512 MiB total**, including framing and all concatenated blocks. Both cap byte output at 128 MiB. Select the large profile in the client with
+
+```lean
+require externalRustViaAeneas from "../external-rust-native-decide" with
+  NameMap.empty.insert `resourceProfile "large"
+```
+
+The runner still needs the entire input and working storage in Wasm memory. Budget disk for the source, private `.olean`, `.ir` and generated C. The public declaration hides the literal body. Keep build artifacts together from one successful build, use trusted build and input directories, and check job exit status. An ordinary downstream import can work without the payload after the last consumer finishes. Lake may still need the sources to check freshness or rebuild. Keep a reproducible copy for replay.
+
+Lake generates Lean modules for registrations. The standalone builder retains its legacy output unless passed `--lean-modules`.
+
 ## Tools
 
 Use 64-bit Linux with Landlock and seccomp, libseccomp, a C compiler, and Node with memory64 support and matching headers. Node 24.20 is used by the downstream check. If the headers are outside the Node installation prefix, set `NODE_INCLUDE_DIR`. The pinned Rust nightly is `nightly-2026-09-17` with a source-built `wasm64-unknown-unknown` standard library. Set these paths before running Lake.
@@ -79,12 +117,14 @@ cp target/wasm64-unknown-unknown/release/build/*/*/out/*.{rlib,rmeta} "$lib/"
 
 From the repository root, run `bash tests/downstream/check.sh` to test both result types, dependency invalidation and rejection of a modified Wasm file.
 
+Run `bash tests/runner/check.sh` to check both profiles and the sealed input transport. Run `bash tests/large-input/check.sh` for an end-to-end Rust scan, join, downstream import and stale input checks. Its optional argument is MiB **per block**. Use `256` for a 512 MiB join and a one-byte-over-limit negative test. Allow several GiB of scratch space for that run.
+
 ## Trust boundary
 
 The same Charon invocation emits the LLBC and Wasm artifact. The native runner checks the Wasm digest before executing the buffer in a fresh sandboxed process. The guest has an empty import table and bounded resources. A trap, timeout, invalid result, or digest mismatch terminates native evaluation.
 
 The digest identifies the executed Wasm bytes. Agreement with the Lean model relies on Charon, Aeneas, the compilers, the generated guest entry wrapper, and the byte codecs. The Lake build generates the pairing from one crate. A hand-written `Registration` supplied with `:=` asserts that pairing directly.
 
-A proof by `native_decide` also trusts Lean’s native evaluation axiom and the implementation selected by `implemented_by`. The trusted host includes the build scripts, FFI library, launcher, Node/V8 runner, and sandbox implementation. The FFI checks the child’s exit status and validates the returned bytes before Lean consumes the result. [Native components](native/README.md)
+A proof by `native_decide` also trusts Lean’s native evaluation axiom and the implementation selected by `implemented_by`. The trusted host includes the build scripts, FFI library, launcher, Node/V8 runner, and sandbox implementation. The FFI seals the input against writes and size changes before launching the runner. It checks the child’s exit status and validates the returned bytes before Lean consumes the result. [Native components](native/README.md)
 
 See the [native file guide](native/README.md) for the build and runtime components.

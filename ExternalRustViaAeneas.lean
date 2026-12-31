@@ -1,4 +1,8 @@
-import Lean
+module
+public import Lean
+public meta import Lean
+
+@[expose] public section
 
 open Lean
 
@@ -49,10 +53,10 @@ one byte equal to 0 or 1 before returning to Lean. -/
 @[extern "lean_external_rust_via_aeneas"]
 opaque run (wasm digest : @& String) (input : @& ByteArray) (bytesMode : Bool) : ByteArray
 
-private def runBool (reg : Registration Bool) (input : ByteArray) : Bool :=
+def runBool (reg : Registration Bool) (input : ByteArray) : Bool :=
   (run reg.wasm reg.digest input false)[0]! == 1
 
-private def runBytes (reg : Registration ByteArray) (input : ByteArray) : ByteArray :=
+def runBytes (reg : Registration ByteArray) (input : ByteArray) : ByteArray :=
   run reg.wasm reg.digest input true
 
 declare_syntax_cat externalRustResultMode

@@ -22,14 +22,12 @@ function readBounded(fd, limit) {
 }
 
 function readInput(limit) {
-    if (limit === MAX_BYTES)
-        return readBounded(0, limit);
     const stat = fs.fstatSync(0);
     if (!stat.isFile())
         return readBounded(0, limit);
     if (stat.size > limit)
         throw new RangeError("Input exceeds the sandbox byte limit");
-    // The FFI provides a regular memfd positioned at the beginning.
+    // Both profiles receive a sealed memfd. Allocate just one host buffer.
     const input = Buffer.allocUnsafe(stat.size);
     for (let offset = 0; offset < input.length;) {
         const count = fs.readSync(0, input, offset, input.length - offset, null);

@@ -122,6 +122,10 @@ lean_lib ExternalRustViaAeneas where
 @[default_target]
 lean_lib GenericCodec
 
+@[default_target]
+lean_lib ExternalRustInput where
+  precompileModules := true
+
 private structure RustFunction where
   crate : String
   root : Option String
@@ -303,7 +307,7 @@ package_facet externalRustRegistrations pkg : FilePath := do
         proc { cmd := "node", args := #[scriptPath.toString, root.toString, output.toString,
           "--crate-name", function.crate, "--entry", function.entry, "--return", function.returns,
           "--edition", edition,
-          "--lean-prefix", "RustModels", "--charon", charon.toString, "--aeneas", aeneas.toString,
+          "--lean-modules", "--lean-prefix", "RustModels", "--charon", charon.toString, "--aeneas", aeneas.toString,
           "--rust-toolchain", toolchain.toString] ++
           (tree.map (fun path => #["--source-tree", path.toString])).getD #[] ++
           (sysroot.map (fun path => #["--sysroot", path])).getD #[] ++
@@ -317,6 +321,6 @@ package_facet externalRustRegistrations pkg : FilePath := do
       for existing in ← modelDir.readDir do
         if !crates.contains existing.fileName && (← (existing.path / "manifest.json").pathExists) then
           IO.FS.removeDirAll existing.path
-      IO.FS.writeFile root <|
-        String.join (crates.toList.map (fun crate => s!"import RustModels.{crate}.Registration\n"))
+      IO.FS.writeFile root <| "module\n" ++
+        String.join (crates.toList.map (fun crate => s!"public import RustModels.{crate}.Registration\n"))
     return root

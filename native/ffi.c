@@ -42,7 +42,7 @@ LEAN_EXPORT lean_object *lean_external_rust_via_aeneas(
         fail("input exceeds the runner profile limit");
 
     // A seekable input avoids the deadlock and SIGPIPE cases of two pipes.
-    int input_fd = memfd_create("external_rust_via_aeneas", MFD_CLOEXEC);
+    int input_fd = memfd_create("external_rust_via_aeneas", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     if (input_fd < 0)
         fail("could not create input file");
     for (size_t offset = 0; offset < input_size;) {
@@ -53,6 +53,9 @@ LEAN_EXPORT lean_object *lean_external_rust_via_aeneas(
             fail("could not write input file");
         offset += (size_t)n;
     }
+    if (fcntl(input_fd, F_ADD_SEALS,
+              F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) < 0)
+        fail("could not seal input file");
     if (lseek(input_fd, 0, SEEK_SET) < 0)
         fail("could not rewind input file");
 
